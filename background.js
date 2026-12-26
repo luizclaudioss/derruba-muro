@@ -5,7 +5,12 @@ const PAYWALL_SCRIPT_DOMAINS = [
   'pelcro.com',
   'evolok.net',
   'zephr.com',
-  'ensighten.com'
+  'ensighten.com',
+  'paywall.folha.uol.com.br',
+  'static.folha.uol.com.br/paywall',
+  'acesso.uol.com.br/paywall',
+  'paywall.estadao.com.br',
+  'barreira.abril.com.br'
 ];
 
 const AD_DOMAINS = [
@@ -30,7 +35,8 @@ const AD_DOMAINS = [
   'amazon-adsystem.com',
   'ad.uol.com.br',
   'bn.uol.com.br',
-  'dynad.net'
+  'dynad.net',
+  'membrana.media'
 ];
 
 async function syncNetRules() {
@@ -109,6 +115,9 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.runtime.onStartup.addListener(() => {
   syncNetRules();
 });
+
+// Garante sincronização imediata sempre que o service worker iniciar
+syncNetRules();
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (

@@ -44,8 +44,27 @@
     '[id^="google_ads_iframe"]',
     '[data-google-query-id]',
     '[id^="ads_"]',
-    '[id^="banner-"][id$="-area"]',
+    '[id^="banner-"][id*="-area"]',
+    'banner-ad',
+    '[banner_id]',
+    '[data-banner-id]',
+    '.banner-ad-skeleton-box',
+    '[id^="banner_home"]',
+    '[class*="banner_home"]',
     '.ms-ap',
+    '.table-ad',
+    '.card-ad',
+    '[data-type="AD"]',
+    '[data-ad-area]',
+    '.ad-floater',
+    '#ad-floater-container',
+    '.ad-sflex',
+    '#ad-sflex',
+    '.bottom-ad-container',
+    '.premium-hide-ad',
+    '.app-t360-live__stamp',
+    '#table-fixo-taboola',
+    '[data-area="TABOOLA"]',
     '[data-ad-unit]',
     '[data-ad-unit-id]',
     '[data-ad-slot]',
@@ -89,7 +108,7 @@
     '[aria-label="Advertisement" i]'
   ];
 
-  // Seletores de ferramentas conhecidas (Piano, Google Funding Choices, Poool, Zephr, Evolok, Pelcro)
+  // Seletores de ferramentas conhecidas (Piano, Google Funding Choices, Poool, Zephr, Evolok, Pelcro, Folha)
   const KNOWN = [
     '.tp-modal',
     '.tp-backdrop',
@@ -103,6 +122,12 @@
     '#ev-paywall',
     '.ev-open-modal-paywall',
     '.pelcro-modal',
+    '#paywall-screen',
+    '#paywall-flutuante',
+    '#paywall-fill',
+    '[data-top-signup-theme]',
+    '#c-top-signup-inner',
+    '#top-signup-close',
     '[id*="paywall" i][class*="modal" i]',
     '[class*="paywall-overlay" i]',
     '[class*="paywall-modal" i]',
@@ -135,6 +160,7 @@
     st.id = 'derruba-muro-style';
     const adCss = adsEnabled
       ? `
+      [data-derruba-hidden="1"],
       ${AD_SELECTORS.join(',\n      ')} {
         display: none !important;
         height: 0 !important;
@@ -158,6 +184,18 @@
       article, [itemprop="articleBody"] {
         user-select: text !important;
         -webkit-user-select: text !important;
+      }
+      .j-paywall, [data-paywall-box] {
+        visibility: visible !important;
+        opacity: 1 !important;
+      }
+      #paywall-content {
+        position: static !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+      #paywall-screen, #paywall-flutuante, #paywall-fill {
+        display: none !important;
       }
       ${adCss}
     `;
@@ -228,18 +266,30 @@
     }
   }
 
+  // Oculta o bloco de anúncio sem removê-lo da árvore DOM para não deslocar índices :nth-child() em layouts CSS Grid (ex: terra.com.br)
+  function hideAdWrapper(wrapper) {
+    if (!wrapper || wrapper.hasAttribute('data-derruba-hidden')) return false;
+    const prev = wrapper.previousElementSibling;
+    const next = wrapper.nextElementSibling;
+    if (prev && prev.tagName === 'HR' && (!next || next.tagName === 'HR' || next.tagName === 'BANNER-AD')) {
+      prev.setAttribute('data-derruba-hidden', '1');
+      prev.style.setProperty('display', 'none', 'important');
+    }
+    wrapper.setAttribute('data-derruba-hidden', '1');
+    wrapper.style.setProperty('display', 'none', 'important');
+    collapseParentIfEmpty(wrapper.parentElement);
+    return true;
+  }
+
   function removeAds() {
     if (!adsEnabled || !document.body) return 0;
     let n = 0;
 
-    // 1. Remove elementos de anúncios conhecidos e seus containers diretos (para não sobrar espaço vazio ou bordas)
+    // 1. Oculta elementos de anúncios conhecidos e seus containers diretos
     document.querySelectorAll(AD_SELECTORS.join(',')).forEach((el) => {
-      if (!el.isConnected || isProtected(el)) return;
+      if (!el.isConnected || el.closest('[data-derruba-hidden]') || isProtected(el)) return;
       const wrapper = findSafeAdWrapper(el);
-      if (!isProtected(wrapper)) {
-        const parent = wrapper.parentElement;
-        wrapper.remove();
-        collapseParentIfEmpty(parent);
+      if (!isProtected(wrapper) && hideAdWrapper(wrapper)) {
         n++;
       }
     });
@@ -253,7 +303,7 @@
     );
 
     for (const el of candidates) {
-      if (!el.isConnected || isProtected(el)) continue;
+      if (!el.isConnected || el.closest('[data-derruba-hidden]') || isProtected(el)) continue;
 
       const directText = getCleanText(el);
       let matchesLabel = directText.length > 0 && directText.length <= 70 && AD_LABEL_EXACT.test(directText);
@@ -272,10 +322,7 @@
 
       if (matchesLabel) {
         const wrapper = findSafeAdWrapper(el);
-        if (!isProtected(wrapper)) {
-          const parent = wrapper.parentElement;
-          wrapper.remove();
-          collapseParentIfEmpty(parent);
+        if (!isProtected(wrapper) && hideAdWrapper(wrapper)) {
           n++;
         }
       }
@@ -367,10 +414,19 @@
     const roots = [
       document.documentElement,
       document.body,
+      document.getElementById('paywall-content'),
       document.getElementById('__next'),
       document.getElementById('root'),
       document.getElementById('app')
     ].filter(Boolean);
+
+    // Libera blocos de matéria ocultados via visibility: hidden (ex: Folha .j-paywall)
+    document.querySelectorAll('.j-paywall, [data-paywall-box]').forEach((el) => {
+      if (getComputedStyle(el).visibility === 'hidden') {
+        el.style.setProperty('visibility', 'visible', 'important');
+        n++;
+      }
+    });
 
     for (const el of roots) {
       const cs = getComputedStyle(el);
